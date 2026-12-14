@@ -33,7 +33,7 @@ async function findBuyerId(phone: string, apiKey: string): Promise<number | null
   for (const v of variants) {
     try {
       const res = await fetch(
-        `${KEYCRM_BASE}/buyer?filter[phone]=${encodeURIComponent(v)}&limit=5`,
+        `${KEYCRM_BASE}/buyer?filter[buyer_phone]=${encodeURIComponent(v)}&limit=5`,
         { headers: { Authorization: `Bearer ${apiKey}`, Accept: 'application/json' } }
       );
       if (!res.ok) continue;
@@ -82,7 +82,7 @@ export async function pushLeadToKeyCrm(lead: KeyCrmLead): Promise<{
   // Дубль: якщо покупець із цим номером уже є — прив'язуємо картку до нього
   const buyerId = await findBuyerId(lead.phone, apiKey);
   if (buyerId) {
-    payload.contact_id = buyerId;
+    payload.contact = { client_id: buyerId };
   } else {
     payload.contact = { full_name: lead.name, phone: lead.phone };
   }
