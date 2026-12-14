@@ -87,10 +87,10 @@ export async function pushLeadToKeyCrm(lead: KeyCrmLead): Promise<{
     payload.contact = { full_name: lead.name, phone: lead.phone };
   }
 
-  // Замітка: усі додаткові поля форми
+  // Замітка: країна й коментар з форми одним текстом (країна першим рядком)
   const noteLines: string[] = [];
-  if (lead.country) noteLines.push(`Країна: ${lead.country}`);
-  if (lead.comment) noteLines.push(`Коментар: ${lead.comment}`);
+  if (lead.country) noteLines.push(lead.country);
+  if (lead.comment) noteLines.push(lead.comment);
   if (noteLines.length) {
     payload.note = noteLines.join('\n');
   }
