@@ -1,6 +1,7 @@
 import { NextRequest, NextResponse } from 'next/server';
 import { prisma } from '@/lib/prisma';
 import { pushLeadToKeyCrm } from '@/lib/keycrm';
+import { pushLeadToTelegram } from '@/lib/telegram';
 
 // Простий in-memory rate-limit: не більше 5 заявок з одного IP за 10 хв.
 const WINDOW_MS = 10 * 60 * 1000;
@@ -55,12 +56,19 @@ export async function POST(req: NextRequest) {
     const lead = await prisma.lead.create({ data: cleanLead });
 
     // 2. Відправка у KeyCRM — некритично. Якщо впала, лід усе одно збережено.
-    const crm = await pushLeadToKeyCrm(cleanLead);
+    // 3. Telegram-група — теж некритично, паралельно з CRM.
+    const [crm, tg] = await Promise.all([
+      pushLeadToKeyCrm(cleanLead),
+      pushLeadToTelegram(cleanLead),
+    ]);
     if (!crm.ok) {
       console.warn(`Lead ${lead.id} saved locally, but KeyCRM push failed:`, crm.error);
     }
+    if (!tg.ok) {
+      console.warn(`Lead ${lead.id} saved locally, but Telegram push failed:`, tg.error);
+    }
 
-    return NextResponse.json({ ok: true, id: lead.id, crm: crm.ok });
+    return NextResponse.json({ ok: true, id: lead.id, crm: crm.ok, telegram: tg.ok });
   } catch (err) {
     console.error('Lead API error:', err);
     return NextResponse.json({ error: 'Internal error' }, { status: 500 });
