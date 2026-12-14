@@ -18,6 +18,39 @@ export const UTM_KEYS = [
 ] as const;
 export type UtmKey = (typeof UTM_KEYS)[number];
 
+const last9 = (v: unknown) => String(v ?? '').replace(/\D/g, '').slice(-9);
+
+/**
+ * Шукає покупця в KeyCRM за телефоном (перевіряє кілька форматів запису:
+ * +380…, 380…, 0…), щоб не створювати дубль. Повертає id або null.
+ * Помилки пошуку не критичні — тоді просто створюється новий контакт.
+ */
+async function findBuyerId(phone: string, apiKey: string): Promise<number | null> {
+  const digits = phone.replace(/\D/g, '');
+  const variants = [phone, digits];
+  if (digits.startsWith('380')) variants.push('0' + digits.slice(3));
+
+  for (const v of variants) {
+    try {
+      const res = await fetch(
+        `${KEYCRM_BASE}/buyer?filter[phone]=${encodeURIComponent(v)}&limit=5`,
+        { headers: { Authorization: `Bearer ${apiKey}`, Accept: 'application/json' } }
+      );
+      if (!res.ok) continue;
+      const data = await res.json();
+      // Страхуємось від надто «м'якого» фільтра: порівнюємо останні 9 цифр.
+      const match = (data?.data ?? []).find((b: { phone?: unknown }) => {
+        const phones = Array.isArray(b.phone) ? b.phone : [b.phone];
+        return phones.some((p) => last9(p) === last9(phone));
+      });
+      if (match?.id) return Number(match.id);
+    } catch (err) {
+      console.warn('KeyCRM buyer lookup failed', err);
+    }
+  }
+  return null;
+}
+
 /**
  * Створює картку у KeyCRM (POST /pipelines/cards).
  * Не кидає виняток — повертає { ok, id?, error? }, щоб збій CRM
@@ -44,11 +77,15 @@ export async function pushLeadToKeyCrm(lead: KeyCrmLead): Promise<{
     pipeline_id: pipelineId,
     status_id: statusId,
     source_id: sourceId,
-    contact: {
-      full_name: lead.name,
-      phone: lead.phone,
-    },
   };
+
+  // Дубль: якщо покупець із цим номером уже є — прив'язуємо картку до нього
+  const buyerId = await findBuyerId(lead.phone, apiKey);
+  if (buyerId) {
+    payload.contact_id = buyerId;
+  } else {
+    payload.contact = { full_name: lead.name, phone: lead.phone };
+  }
 
   // Замітка: усі додаткові поля форми
   const noteLines: string[] = [];

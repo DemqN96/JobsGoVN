@@ -1,5 +1,6 @@
 import { NextRequest, NextResponse } from 'next/server';
 import { prisma } from '@/lib/prisma';
+import { normalizePhone } from '@/lib/phone';
 import { pushLeadToKeyCrm, UTM_KEYS, type UtmKey } from '@/lib/keycrm';
 import { pushLeadToTelegram } from '@/lib/telegram';
 
@@ -44,9 +45,17 @@ export async function POST(req: NextRequest) {
       );
     }
 
+    const phoneNormalized = normalizePhone(String(phone));
+    if (!phoneNormalized) {
+      return NextResponse.json(
+        { error: 'Вкажіть повний номер телефону у форматі +380XXXXXXXXX' },
+        { status: 400 }
+      );
+    }
+
     const cleanLead = {
       name: String(name).trim().slice(0, 200),
-      phone: String(phone).trim().slice(0, 50),
+      phone: phoneNormalized,
       country: country ? String(country).trim().slice(0, 100) : null,
       comment: comment ? String(comment).trim().slice(0, 2000) : null,
       source: source ? String(source).trim().slice(0, 100) : 'website',

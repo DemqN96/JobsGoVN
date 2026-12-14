@@ -12,6 +12,7 @@ type Status = 'idle' | 'loading' | 'success' | 'error';
 export default function LeadModal({ open, onClose }: Props) {
   const [form, setForm] = useState({ name: '', phone: '', country: '', comment: '', website: '' });
   const [status, setStatus] = useState<Status>('idle');
+  const [errorMsg, setErrorMsg] = useState('');
 
   useEffect(() => {
     if (open) {
@@ -29,6 +30,7 @@ export default function LeadModal({ open, onClose }: Props) {
   const handleSubmit = async (e: React.FormEvent) => {
     e.preventDefault();
     setStatus('loading');
+    setErrorMsg('');
     try {
       const params = new URLSearchParams(window.location.search);
       const res = await fetch('/api/lead', {
@@ -44,9 +46,16 @@ export default function LeadModal({ open, onClose }: Props) {
           ),
         }),
       });
+      if (res.status === 400) {
+        const data = await res.json().catch(() => null);
+        setErrorMsg(data?.error ?? 'Перевірте введені дані.');
+        setStatus('error');
+        return;
+      }
       if (!res.ok) throw new Error('server error');
       setStatus('success');
     } catch {
+      setErrorMsg('');
       setStatus('error');
     }
   };
@@ -118,11 +127,14 @@ export default function LeadModal({ open, onClose }: Props) {
                 <input
                   type="tel"
                   required
-                  placeholder="+38 (0XX) XXX-XX-XX"
+                  placeholder="+380 99 999 99 99"
                   value={form.phone}
                   onChange={(e) => setForm({ ...form, phone: e.target.value })}
                   className="w-full border border-gray-200 rounded-lg px-4 py-3 text-[#1a3057] placeholder-gray-300 focus:outline-none focus:border-[#c9870a] transition-colors text-sm"
                 />
+                <p className="text-xs text-gray-400 mt-1">
+                  Для іноземного номера вкажіть код країни, напр. +48…
+                </p>
               </div>
 
               <div>
@@ -152,7 +164,9 @@ export default function LeadModal({ open, onClose }: Props) {
               </div>
 
               {status === 'error' && (
-                <p className="text-red-500 text-sm">Щось пішло не так. Спробуйте ще раз.</p>
+                <p className="text-red-500 text-sm">
+                  {errorMsg || 'Щось пішло не так. Спробуйте ще раз.'}
+                </p>
               )}
 
               <button
