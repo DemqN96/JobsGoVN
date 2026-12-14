@@ -1,6 +1,6 @@
 import { NextRequest, NextResponse } from 'next/server';
 import { prisma } from '@/lib/prisma';
-import { pushLeadToKeyCrm } from '@/lib/keycrm';
+import { pushLeadToKeyCrm, UTM_KEYS, type UtmKey } from '@/lib/keycrm';
 import { pushLeadToTelegram } from '@/lib/telegram';
 
 // Простий in-memory rate-limit: не більше 5 заявок з одного IP за 10 хв.
@@ -19,7 +19,7 @@ function rateLimited(ip: string): boolean {
 export async function POST(req: NextRequest) {
   try {
     const body = await req.json();
-    const { name, phone, country, comment, source, website } = body ?? {};
+    const { name, phone, country, comment, source, website, utm } = body ?? {};
 
     // Honeypot: справжні користувачі не бачать це поле; боти його заповнюють.
     if (website) {
@@ -52,13 +52,21 @@ export async function POST(req: NextRequest) {
       source: source ? String(source).trim().slice(0, 100) : 'website',
     };
 
+    const cleanUtm: Partial<Record<UtmKey, string>> = {};
+    if (utm && typeof utm === 'object') {
+      for (const key of UTM_KEYS) {
+        const v = (utm as Record<string, unknown>)[key];
+        if (typeof v === 'string' && v.trim()) cleanUtm[key] = v.trim().slice(0, 200);
+      }
+    }
+
     // 1. Запис у локальну БД — завжди (резерв + локальна /admin)
     const lead = await prisma.lead.create({ data: cleanLead });
 
     // 2. Відправка у KeyCRM — некритично. Якщо впала, лід усе одно збережено.
     // 3. Telegram-група — теж некритично, паралельно з CRM.
     const [crm, tg] = await Promise.all([
-      pushLeadToKeyCrm(cleanLead),
+      pushLeadToKeyCrm({ ...cleanLead, utm: cleanUtm }),
       pushLeadToTelegram(cleanLead),
     ]);
     if (!crm.ok) {

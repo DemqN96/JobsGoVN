@@ -37,6 +37,11 @@ export default function LeadModal({ open, onClose }: Props) {
         body: JSON.stringify({
           ...form,
           source: params.get('utm_source') ?? 'website',
+          utm: Object.fromEntries(
+            ['utm_source', 'utm_medium', 'utm_campaign', 'utm_content', 'utm_term']
+              .map((k) => [k, params.get(k) ?? ''])
+              .filter(([, v]) => v)
+          ),
         }),
       });
       if (!res.ok) throw new Error('server error');

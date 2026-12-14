@@ -6,7 +6,17 @@ export interface KeyCrmLead {
   country?: string | null;
   comment?: string | null;
   source?: string | null;
+  utm?: Partial<Record<UtmKey, string>>;
 }
+
+export const UTM_KEYS = [
+  'utm_source',
+  'utm_medium',
+  'utm_campaign',
+  'utm_content',
+  'utm_term',
+] as const;
+export type UtmKey = (typeof UTM_KEYS)[number];
 
 /**
  * Створює картку у KeyCRM (POST /pipelines/cards).
@@ -27,8 +37,7 @@ export async function pushLeadToKeyCrm(lead: KeyCrmLead): Promise<{
   const statusId = Number(process.env.KEYCRM_STATUS_ID || 1);
   const sourceId = Number(process.env.KEYCRM_SOURCE_ID || 20);
 
-  const titleParts = [lead.name, lead.country].filter(Boolean).join(' · ');
-  const title = `Сайт: ${titleParts || lead.phone}`;
+  const title = `Заявка з сайту ${lead.phone}`;
 
   const payload: Record<string, unknown> = {
     title,
@@ -41,11 +50,18 @@ export async function pushLeadToKeyCrm(lead: KeyCrmLead): Promise<{
     },
   };
 
-  if (lead.comment) {
-    payload.description = lead.comment;
+  // Замітка: усі додаткові поля форми
+  const noteLines: string[] = [];
+  if (lead.country) noteLines.push(`Країна: ${lead.country}`);
+  if (lead.comment) noteLines.push(`Коментар: ${lead.comment}`);
+  if (noteLines.length) {
+    payload.note = noteLines.join('\n');
   }
-  if (lead.country) {
-    payload.note = `Бажана країна: ${lead.country}`;
+
+  // UTM-мітки у відповідні поля картки
+  for (const key of UTM_KEYS) {
+    const v = lead.utm?.[key];
+    if (v) payload[key] = v;
   }
 
   try {
